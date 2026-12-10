@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Body, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from .audit import Audit
+from .envfile import EnvError, EnvFile
 from .guard import Guard, from_env
+from .limits import Window
 
 MAX_READ_BYTES = 2 * 1024 * 1024
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -140,3 +142,73 @@ def rename(path: str = Query(...), to: str = Query(...)):
 @router.get("/audit")
 def audit_tail(limit: int = 50):
     return {"entries": _audit().tail(max(1, min(limit, 500)))}
+
+
+# ── secrets (.env) ──────────────────────────────────────────────────────────
+# The env file is not inside the files whitelist: it has its own path, so a
+# mis-set HERMES_FILES_ROOTS can never expose it through /read.
+
+REVEALS = Window(limit=10, seconds=60)
+
+
+def _env_path() -> str:
+    home = os.environ.get("HERMES_HOME", os.path.expanduser("~/.hermes"))
+    return os.environ.get("HERMES_FILES_ENV", os.path.join(home, ".env"))
+
+
+@router.get("/env")
+def env_keys():
+    env = EnvFile(_env_path())
+    return {"path": _env_path(), "keys": [{"key": k["key"], "masked": k["masked"], "has_value": k["has_value"]} for k in env.keys()]}
+
+
+@router.post("/env/reveal")
+def env_reveal(key: str = Query(...)):
+    if not REVEALS.allow("reveal"):
+        raise HTTPException(status_code=429, detail="too many reveals; wait a minute")
+    env = EnvFile(_env_path())
+    value = env.value(key)
+    if value is None:
+        raise HTTPException(status_code=404, detail="no such key")
+    _audit().record("reveal", key=key)
+    return {"key": key, "value": value}
+
+
+@router.put("/env")
+def env_set(key: str = Query(...), value: str = Body(..., embed=True)):
+    env = EnvFile(_env_path())
+    try:
+        env.set(key, value)
+    except EnvError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    env.save()
+    _audit().record("env-write", key=key)
+    return {"key": key, "saved": True}
+
+
+@router.post("/env/apply")
+def env_apply():
+    """Restart, then prove it came back. 'Saved' is not an answer."""
+    import subprocess
+
+    cmd = os.environ.get("HERMES_FILES_RESTART_CMD")
+    if not cmd:
+        raise HTTPException(status_code=501, detail="no restart command configured")
+    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-20:]
+        raise HTTPException(status_code=502, detail={"message": "restart failed", "log": tail})
+    health = os.environ.get("HERMES_FILES_HEALTH_CMD", "")
+    started = __import__("time").monotonic()
+    if not health:
+        _audit().record("env-apply", healthy_ms=None)
+        return {"restarted": True, "healthyAfterMs": None}
+    import time as _t
+    for _ in range(30):
+        check = subprocess.run(health, shell=True, capture_output=True, text=True, timeout=10)
+        if check.returncode == 0:
+            ms = int((_t.monotonic() - started) * 1000)
+            _audit().record("env-apply", healthy_ms=ms)
+            return {"restarted": True, "healthyAfterMs": ms}
+        _t.sleep(1)
+    raise HTTPException(status_code=502, detail={"message": "restarted but never answered", "log": []})
