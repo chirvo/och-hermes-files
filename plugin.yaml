@@ -1,0 +1,14 @@
+name: hermes-files
+version: "0.1.0"
+description: "Browse, edit and upload files on the machine the agent runs on, and edit its .env, from the machine's own dashboard. Whitelisted roots, audited writes, no shell, nothing proxied through a vendor."
+author: Futaba (for One Click Hermes)
+license: MIT
+manifest_version: 1
+kind: standalone
+requires_hermes: ">=0.21.0"
+
+provides_tools: []
+provides_hooks: []
+provides_middleware: []
+requires_env:
+  - HERMES_FILES_ROOTS    # optional: os.pathsep-separated absolute roots; default ~/files
