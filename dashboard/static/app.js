@@ -153,35 +153,64 @@ async function loadKeys() {
     return;
   }
   for (const k of data.keys) {
-    const value = el("span", { className: "val" },
-      el("span", { className: "secret", textContent: k.masked || "(empty)" }));
+    const row = el("div", { className: "krow" });
+    const secret = el("span", { className: "secret", textContent: k.masked || "(empty)" });
+    const value = el("span", { className: "val" }, secret);
     const eye = el("button", { className: "btn", textContent: "Reveal", style: "padding:3px 9px;font-size:12px" });
+
+    /* One handler, one piece of state. The first version assigned a second
+       handler with .onclick while the async listener was still in flight, so
+       pressing Hide re-revealed the value a moment later. */
+    let revealed = false;
+    let hideTimer = null;
+    const hide = () => {
+      revealed = false;
+      clearTimeout(hideTimer);
+      secret.textContent = k.masked || "(empty)";
+      eye.textContent = "Reveal";
+    };
     eye.addEventListener("click", async () => {
+      if (revealed) return hide();
       try {
         const r = await api(`/env/reveal?key=${encodeURIComponent(k.key)}`, { method: "POST" });
-        value.firstChild.textContent = r.value;
+        revealed = true;
+        secret.textContent = r.value;
         eye.textContent = "Hide";
-        eye.onclick = () => { value.firstChild.textContent = k.masked || "(empty)"; eye.textContent = "Reveal"; eye.onclick = null; };
-        setTimeout(() => { if (value.firstChild.textContent === r.value) { value.firstChild.textContent = k.masked || "(empty)"; eye.textContent = "Reveal"; } }, 20000);
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(hide, 20000);
       } catch (err) { toast(err.message); }
     });
+
     const edit = el("button", { className: "btn", textContent: "Edit", style: "padding:3px 9px;font-size:12px" });
     edit.addEventListener("click", () => {
-      const holder = el("div", { className: "row2", style: "grid-column:1/-1;margin-top:6px" });
-      const input = el("input", { type: "password", placeholder: "new value", value: "" });
+      /* The form belongs to this row, not to the grid: appending it to the
+         key list put every editor at the bottom of the screen. */
+      const open = row.querySelector(".edit");
+      if (open) { open.remove(); return; }
+      const holder = el("div", { className: "edit" });
+      const input = el("input", { type: "password", placeholder: `new value for ${k.key}`, autocomplete: "new-password" });
       const save = el("button", { className: "btn primary", textContent: "Save" });
       save.addEventListener("click", async () => {
         try {
           await api(`/env?key=${encodeURIComponent(k.key)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: input.value }) });
-          toast("Saved — Apply to load it"); holder.remove(); loadKeys();
+          toast("Saved — Apply to load it");
+          holder.remove();
+          loadKeys();
         } catch (err) { toast(err.message); }
       });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); save.click(); }
+        if (e.key === "Escape") holder.remove();
+      });
       holder.append(input, save);
-      value.closest(".k").append(holder);
+      row.append(holder);
+      input.focus();
     });
-    host.append(
+
+    row.append(
       el("div", { className: "key", textContent: k.key }),
       el("div", { style: "display:flex;gap:6px;align-items:center;justify-content:flex-end;min-width:0" }, value, eye, edit));
+    host.append(row);
   }
 }
 

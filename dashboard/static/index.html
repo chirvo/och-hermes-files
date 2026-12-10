@@ -45,8 +45,9 @@
   .preview-head b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   img.preview{max-width:100%;border:1px solid var(--hairline);border-radius:8px}
   .hint{color:var(--muted);font-size:13px}
-  .k{display:grid;grid-template-columns:minmax(180px,auto) minmax(0,1fr);gap:10px 16px;align-items:center;padding:9px 0;border-bottom:1px solid var(--hairline)}
+  .krow{display:grid;grid-template-columns:minmax(180px,auto) minmax(0,1fr);gap:6px 16px;align-items:center;padding:9px 0;border-bottom:1px solid var(--hairline)}
   .key{font:13px ui-monospace,Menlo,monospace;word-break:break-all;color:var(--ink)}
+  .krow .edit{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:2px 0 6px}
   #viewSecrets{grid-template-columns:minmax(0,760px)}
   .val{font:13px ui-monospace,Menlo,monospace;color:var(--muted);display:flex;gap:8px;align-items:center}
   .val .secret{letter-spacing:.06em}
