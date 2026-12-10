@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 
 from fastapi import APIRouter, Body, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from .audit import Audit
 from .envfile import EnvError, EnvFile
@@ -235,3 +235,29 @@ def env_apply():
             return {"restarted": True, "healthyAfterMs": ms}
         _t.sleep(1)
     raise HTTPException(status_code=502, detail={"message": "restarted but never answered", "log": []})
+
+
+# ── the page itself ─────────────────────────────────────────────────────────
+# Served by the plugin, not baked into a host app: it works on any dashboard
+# (iframe or direct) and can be proven with a browser before host integration.
+
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+
+@router.get("/ui")
+def ui_index():
+    _limit("list")
+    return RedirectResponse(url="ui/index.html")
+
+
+@router.get("/ui/index.html")
+def ui_html():
+    _limit("list")
+    with open(os.path.join(STATIC, "index.html"), "r", encoding="utf-8") as fh:
+        return HTMLResponse(fh.read())
+
+
+@router.get("/ui/app.js")
+def ui_js():
+    _limit("list")
+    return FileResponse(os.path.join(STATIC, "app.js"), media_type="application/javascript")

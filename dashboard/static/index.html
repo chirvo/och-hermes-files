@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files &amp; secrets</title>
+<style>
+  :root{
+    --paper:#f4f2ec; --ink:#241f14; --muted:#655e4d; --hairline:#e0d9c9;
+    --accent:#3c6479; --coral:#c2503c; --ok:#2f6b4f; --warn:#8a5a00; --card:#faf8f3;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:18px 24px;border-bottom:1px solid var(--hairline);background:var(--card)}
+  h1{font-size:17px;margin:0;font-weight:600;letter-spacing:-.01em}
+  nav{display:flex;gap:4px;margin-left:auto}
+  nav button{border:0;background:none;color:var(--muted);padding:7px 12px;border-radius:7px;font:inherit;cursor:pointer}
+  nav button[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:600}
+  main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0;height:calc(100vh - 62px)}
+  .pane{padding:20px 24px;overflow:auto}
+  .pane + .pane{border-left:1px solid var(--hairline);background:var(--card)}
+  .crumbs{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-bottom:14px;flex-wrap:wrap}
+  .crumbs button{border:0;background:none;color:var(--accent);font:inherit;cursor:pointer;padding:0}
+  .crumbs span{color:var(--hairline)}
+  table{width:100%;border-collapse:collapse}
+  td{padding:9px 6px;border-bottom:1px solid var(--hairline);font-size:14px;vertical-align:middle}
+  tr.row{cursor:pointer}
+  tr.row:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+  .name{display:flex;align-items:center;gap:9px;min-width:0}
+  .name b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ico{width:18px;text-align:center;opacity:.75}
+  .dim{color:var(--muted);font-size:12.5px;text-align:right;white-space:nowrap}
+  .bar{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+  .btn{border:1px solid var(--hairline);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:8px;font:inherit;font-size:13.5px;cursor:pointer}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.danger{color:var(--coral);border-color:color-mix(in srgb,var(--coral) 40%,transparent)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .empty{padding:36px 4px;color:var(--muted);font-size:14px}
+  .empty strong{display:block;color:var(--ink);margin-bottom:4px;font-weight:600}
+  .denied{border:1px solid color-mix(in srgb,var(--coral) 35%,transparent);background:color-mix(in srgb,var(--coral) 7%,var(--paper));border-radius:10px;padding:16px 18px;margin:4px 0 16px;font-size:14px}
+  .denied b{color:var(--coral)}
+  pre{margin:0;font:12.5px/1.55 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+  .preview-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+  .preview-head b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  img.preview{max-width:100%;border:1px solid var(--hairline);border-radius:8px}
+  .hint{color:var(--muted);font-size:13px}
+  .k{display:grid;grid-template-columns:minmax(180px,auto) minmax(0,1fr);gap:10px 16px;align-items:center;padding:9px 0;border-bottom:1px solid var(--hairline)}
+  .key{font:13px ui-monospace,Menlo,monospace;word-break:break-all;color:var(--ink)}
+  #viewSecrets{grid-template-columns:minmax(0,760px)}
+  .val{font:13px ui-monospace,Menlo,monospace;color:var(--muted);display:flex;gap:8px;align-items:center}
+  .val .secret{letter-spacing:.06em}
+  input[type=text],input[type=password]{width:100%;padding:8px 10px;border:1px solid var(--hairline);border-radius:7px;background:var(--paper);font:13px ui-monospace,Menlo,monospace;color:var(--ink)}
+  .row2{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:10px}
+  .audit td{font-size:13px}
+  .tag{font-size:11.5px;padding:2px 7px;border-radius:999px;border:1px solid var(--hairline);color:var(--muted)}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:999px;font-size:13.5px;opacity:0;transition:opacity .18s;pointer-events:none}
+  .toast.show{opacity:.95}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Files &amp; secrets</h1>
+  <span class="hint" id="hostLabel"></span>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="files">Files</button>
+    <button role="tab" aria-selected="false" data-tab="secrets">Secrets</button>
+    <button role="tab" aria-selected="false" data-tab="audit">Audit</button>
+  </nav>
+</header>
+
+<main id="viewFiles">
+  <section class="pane">
+    <div class="crumbs" id="crumbs"></div>
+    <div class="bar">
+      <button class="btn" id="up">↑ Up</button>
+      <button class="btn" id="newFolder">New folder</button>
+      <label class="btn" for="upload" style="margin-left:auto">Upload</label>
+      <input type="file" id="upload" class="hide">
+    </div>
+    <div id="listHost"></div>
+  </section>
+  <section class="pane" id="preview">
+    <div class="empty"><strong>Nothing selected</strong>Pick a file to see it here.</div>
+  </section>
+</main>
+
+<main id="viewSecrets" class="hide">
+  <section class="pane">
+    <p class="hint" style="margin:0 0 16px">
+      Keys live on this machine, in <code id="envPath">.env</code>. Values are masked until you reveal one —
+      every reveal and every write is recorded in the audit log, with the key name but never the value.
+    </p>
+    <div class="k" id="keys"></div>
+    <div class="row2" style="margin-top:18px">
+      <input type="text" id="newKey" placeholder="NEW_KEY">
+      <input type="text" id="newValue" placeholder="value" style="grid-column:1/-1">
+    </div>
+    <button class="btn primary" id="addKey">Add key</button>
+    <button class="btn" id="apply" style="margin-left:6px">Apply &amp; restart</button>
+    <p class="hint" style="margin-top:14px">A saved key is not a loaded key. <b>Apply</b> restarts the agent and waits
+      for it to answer, so it only says done when the value is actually in effect — otherwise you get a failure, not a green check.</p>
+  </section>
+</main>
+
+<main id="viewAudit" class="hide">
+  <section class="pane">
+    <div class="bar"><span class="hint">The last 50 things that happened to files and keys.</span></div>
+    <table class="audit"><tbody id="auditRows"></tbody></table>
+  </section>
+  <section class="pane">
+    <div class="preview-head"><b>What is recorded</b></div>
+    <p class="hint">Action, path or key name, size, and when. Never a value, never a secret.
+      Append-only: the plugin can write to this file and cannot rewrite it.</p>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
