@@ -8,14 +8,38 @@ the API and the audit trail.
 from __future__ import annotations
 
 import os
+import sys
 
 from fastapi import APIRouter, Body, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
-from .audit import Audit
-from .envfile import EnvError, EnvFile
-from .guard import Guard, from_env
-from .limits import Window
+try:  # imported as a package (tests, dev_server)
+    from .audit import Audit
+    from .envfile import EnvError, EnvFile
+    from .guard import Guard, from_env
+    from .limits import Window
+except ImportError:  # the dashboard imports this file as a standalone module
+    # ``hermes_cli.web_server_dashboard`` loads plugin_api.py by path, not as
+    # ``dashboard.plugin_api``, so relative imports raise "attempted relative
+    # import with no known parent package" and the plugin is skipped with a
+    # warning nobody reads. Load the siblings by path instead.
+    import importlib.util
+    from pathlib import Path
+
+    _HERE = Path(__file__).resolve().parent
+
+    def _sibling(name: str):
+        spec = importlib.util.spec_from_file_location(f"hermes_files_{name}", _HERE / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        return module
+
+    _audit_mod, _env_mod, _guard_mod, _limits_mod = (_sibling(n) for n in ("audit", "envfile", "guard", "limits"))
+    Audit = _audit_mod.Audit
+    EnvFile, EnvError = _env_mod.EnvFile, _env_mod.EnvError
+    Guard, from_env = _guard_mod.Guard, _guard_mod.from_env
+    Window = _limits_mod.Window
 
 MAX_READ_BYTES = 2 * 1024 * 1024
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024

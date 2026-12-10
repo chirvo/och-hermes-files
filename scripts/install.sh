@@ -27,10 +27,31 @@ tar -xzf "$TARBALL" -C "$STAGE" || { echo "install.sh: unpack failed" >&2; exit 
 mkdir -p "$HERMES_HOME/plugins"
 rm -rf "$DEST.new"
 mv "$STAGE/hermes-files" "$DEST.new"
-[ -d "$DEST" ] && mv "$DEST" "$DEST.old.$$"
-mv "$DEST.new" "$DEST"
-VERSION=$(sed -n 's/^version: *//p' "$DEST/plugin.yaml" | head -1 | tr -d '"')
+if [ -d "$DEST" ]; then
+  # Keep one rollback copy, drop any older one: repeated installs used to fill
+  # the plugins directory with an .old.<pid> per run.
+  for old in "$DEST".old.*; do
+    [ -e "$old" ] && [ "$old" != "$DEST.old.$$" ] && rm -rf "$old"
+  done
+  mv "$DEST" "$DEST.old.$$"
+  mv "$DEST.new" "$DEST"
+else
+  mv "$DEST.new" "$DEST"
+fi
+VERSION=$(sed -n 's/^version: *"\{0,1\}\([0-9][0-9.]*\)"\{0,1\}.*/\1/p' "$DEST/plugin.yaml" | head -1)
 echo "install.sh: installed $VERSION to $DEST"
+
+# Enable it, or the dashboard discovers the plugin and refuses to mount it:
+# "mount skip: not in plugins.enabled". Found by installing on a real box —
+# a plugin that is present but not enabled looks identical to one that works,
+# until you click the tab. Fail-soft: no `hermes` on PATH yet (a box still being
+# provisioned) just means provisioning enables it later.
+if command -v hermes >/dev/null 2>&1; then
+  HERMES_HOME="$HERMES_HOME" hermes plugins enable hermes-files >/dev/null 2>&1 \
+    || echo "install.sh: could not enable the plugin (non-fatal)" >&2
+else
+  echo "install.sh: hermes not on PATH; enable the plugin during provisioning" >&2
+fi
 
 if [ -n "${HERMES_FILES_RESTART_CMD:-}" ]; then
   sh -c "$HERMES_FILES_RESTART_CMD" || echo "install.sh: restart command failed (non-fatal)" >&2

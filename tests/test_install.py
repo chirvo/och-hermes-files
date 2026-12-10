@@ -39,6 +39,15 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.home, "plugins", "hermes-files", "plugin.yaml")))
         second = self.install()
         self.assertEqual(second.returncode, 0, second.stderr)
+        self.install()
+
+        plugins = os.path.join(self.home, "plugins")
+        olds = [n for n in os.listdir(plugins) if n.startswith("hermes-files.old.")]
+        self.assertLessEqual(len(olds), 1, f"rollback copies accumulate: {olds}")
+
+        # the banner must print a bare version, not the YAML comment beside it
+        self.assertRegex(second.stdout.strip(), r"installed \d+\.\d+\.\d+ to ",
+                         second.stdout)
 
     def test_bad_checksum_refuses(self):
         result = self.install(sha="0" * 64)

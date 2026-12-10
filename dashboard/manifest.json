@@ -1,0 +1,10 @@
+{
+  "name": "hermes-files",
+  "label": "Files",
+  "version": "0.1.0",
+  "description": "Browse, edit and upload files on this machine, and edit its .env.",
+  "icon": "Folder",
+  "tab": { "path": "/files", "hidden": false },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}
