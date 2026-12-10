@@ -1,5 +1,5 @@
 name: hermes-files
-version: "0.1.0"
+version: "0.1.0"   # pinned by SHA at install; this plugin never fetches code
 description: "Browse, edit and upload files on the machine the agent runs on, and edit its .env, from the machine's own dashboard. Whitelisted roots, audited writes, no shell, nothing proxied through a vendor."
 author: Futaba (for One Click Hermes)
 license: MIT

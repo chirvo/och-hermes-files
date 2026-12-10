@@ -42,11 +42,13 @@ def _resolve(path: str) -> str:
 
 @router.get("/roots")
 def roots():
+    _limit("list")
     return {"roots": list(_guard().roots)}
 
 
 @router.get("/list")
 def list_dir(path: str = Query(...), sort: str = "name"):
+    _limit("list")
     real = _resolve(path)
     if not os.path.isdir(real):
         raise HTTPException(status_code=400, detail="not a directory")
@@ -78,6 +80,7 @@ def list_dir(path: str = Query(...), sort: str = "name"):
 
 @router.get("/read")
 def read_file(path: str = Query(...), full: bool = False):
+    _limit("read")
     real = _resolve(path)
     if not os.path.isfile(real):
         raise HTTPException(status_code=400, detail="not a file")
@@ -118,6 +121,7 @@ async def upload(path: str = Query(...), file: UploadFile = None):
 
 @router.post("/mkdir")
 def mkdir(path: str = Query(...)):
+    _limit("write")
     target = _resolve(path)
     if os.path.exists(target):
         raise HTTPException(status_code=409, detail="already exists")
@@ -128,6 +132,7 @@ def mkdir(path: str = Query(...)):
 
 @router.post("/rename")
 def rename(path: str = Query(...), to: str = Query(...)):
+    _limit("write")
     source = _resolve(path)
     target = _resolve(to)
     if not os.path.exists(source):
@@ -141,6 +146,7 @@ def rename(path: str = Query(...), to: str = Query(...)):
 
 @router.get("/audit")
 def audit_tail(limit: int = 50):
+    _limit("list")
     return {"entries": _audit().tail(max(1, min(limit, 500)))}
 
 
@@ -149,6 +155,21 @@ def audit_tail(limit: int = 50):
 # mis-set HERMES_FILES_ROOTS can never expose it through /read.
 
 REVEALS = Window(limit=10, seconds=60)
+# Every endpoint is limited, not just reveals: an authenticated browser tab is
+# still a request loop, and a runaway client should get 429s, not a melted box.
+LIMITS = {
+    "list": Window(limit=240, seconds=60),
+    "read": Window(limit=240, seconds=60),
+    "write": Window(limit=60, seconds=60),
+    "reveal": Window(limit=10, seconds=60),
+    "env": Window(limit=120, seconds=60),
+}
+
+
+def _limit(bucket: str) -> None:
+    window = LIMITS[bucket]
+    if not window.allow(bucket):
+        raise HTTPException(status_code=429, detail=f"too many requests ({bucket}); retry in {window.retry_after(bucket)}s")
 
 
 def _env_path() -> str:
@@ -158,14 +179,14 @@ def _env_path() -> str:
 
 @router.get("/env")
 def env_keys():
+    _limit("env")
     env = EnvFile(_env_path())
     return {"path": _env_path(), "keys": [{"key": k["key"], "masked": k["masked"], "has_value": k["has_value"]} for k in env.keys()]}
 
 
 @router.post("/env/reveal")
 def env_reveal(key: str = Query(...)):
-    if not REVEALS.allow("reveal"):
-        raise HTTPException(status_code=429, detail="too many reveals; wait a minute")
+    _limit("reveal")
     env = EnvFile(_env_path())
     value = env.value(key)
     if value is None:
@@ -176,6 +197,7 @@ def env_reveal(key: str = Query(...)):
 
 @router.put("/env")
 def env_set(key: str = Query(...), value: str = Body(..., embed=True)):
+    _limit("write")
     env = EnvFile(_env_path())
     try:
         env.set(key, value)
@@ -189,6 +211,7 @@ def env_set(key: str = Query(...), value: str = Body(..., embed=True)):
 @router.post("/env/apply")
 def env_apply():
     """Restart, then prove it came back. 'Saved' is not an answer."""
+    _limit("write")
     import subprocess
 
     cmd = os.environ.get("HERMES_FILES_RESTART_CMD")

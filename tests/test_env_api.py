@@ -29,7 +29,7 @@ class EnvApiTests(unittest.TestCase):
         os.environ["HERMES_FILES_ENV"] = self.env_path
         os.environ["HERMES_HOME"] = self.base
         plugin_api._audit = lambda: Audit(self.audit_path)
-        plugin_api.REVEALS = Window(limit=3, seconds=60)
+        plugin_api.LIMITS["reveal"] = Window(limit=3, seconds=60)
         app = FastAPI()
         app.include_router(plugin_api.router, prefix="/api/plugins/hermes-files")
         self.client = TestClient(app)
